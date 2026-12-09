@@ -203,6 +203,10 @@ def test_model_flash_attention_support(mock_device_props, mock_cuda_available):
     with patch("torch.cuda.get_device_capability", return_value=(8, 0)):
         assert Model.supports_flash_attention() is True
 
+    # Test with supported Blackwell architecture (GB10/DGX Spark, SM 12.1)
+    with patch("torch.cuda.get_device_capability", return_value=(12, 1)):
+        assert Model.supports_flash_attention() is True
+
     # Test with unsupported NVIDIA architecture
     with patch("torch.cuda.get_device_capability", return_value=(7, 5)):
         assert Model.supports_flash_attention() is False
