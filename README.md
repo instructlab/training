@@ -57,6 +57,21 @@ pip install -e ./training
 This library uses the `flash-attn` package as well as other packages, which rely on NVIDIA-specific CUDA tooling to be installed.
 If you are using NVIDIA hardware with CUDA, you need to install the following additional dependencies.
 
+> **Note for aarch64 / Blackwell (SM 12.x) users** (e.g. DGX Spark / GB10): no prebuilt
+> `flash-attn` wheels are published for aarch64, so build it from source *before* the
+> basic install below — `pip install .[cuda]` pulls `flash-attn>=2.4.0` from the package
+> index and only skips it if an installed version already satisfies that requirement:
+>
+> ```bash
+> git clone --recursive --depth 1 -b v2.8.3.post2 https://github.com/Dao-AILab/flash-attention
+> cd flash-attention
+> sed -i 's/"-std=c++17"/"-std=c++20"/g' setup.py  # recent PyTorch headers need C++20
+> FLASH_ATTN_CUDA_ARCHS="120" pip install --no-build-isolation .
+> ```
+>
+> `FLASH_ATTN_CUDA_ARCHS="120"` builds SM 12.0 kernels, which SM 12.1 executes (same-major
+> binary compatibility); the SM 12.0 gencode requires CUDA 12.8 or later.
+
 Basic install
 
 ```bash

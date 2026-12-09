@@ -138,22 +138,25 @@ class Model:
             else:
                 self.base_model_args["attn_implementation"] = "flash_attention_2"
                 if self.is_gpt_oss:
-                    # vllm-flash-attn3 requires Hopper (SM 9.0+) GPUs;
-                    # GPT-OSS only supports flash-attn3 or eager
+                    # The published kernels-community/vllm-flash-attn3 builds target
+                    # SM 8.0/9.0a only; GPT-OSS models only support flash-attn3 or
+                    # eager, so any non-Hopper device (including SM 12.x) must use
+                    # eager — the transformers kernel loader does not fall back.
                     device = (
                         torch.cuda.current_device() if torch.cuda.is_available() else 0
                     )
-                    major, _ = torch.cuda.get_device_capability(device)
-                    if major >= 9:
+                    major, minor = torch.cuda.get_device_capability(device)
+                    if major == 9 and minor == 0:
                         self.base_model_args["attn_implementation"] = (
                             "kernels-community/vllm-flash-attn3"
                         )
                     else:
                         self.base_model_args["attn_implementation"] = "eager"
                         logger.warning(
-                            "GPT-OSS: flash-attn3 requires Hopper (SM 9.0+) GPUs, "
-                            "but found SM %d.x. Using eager attention instead.",
+                            "GPT-OSS: flash-attn3 supports Hopper (SM 9.0) only, "
+                            "but found SM %d.%d. Using eager attention instead.",
                             major,
+                            minor,
                         )
 
             # For models with timm vision towers: set vision config to eager
@@ -462,12 +465,14 @@ class Model:
     def supports_flash_attention(device_id=0):
         """Check if a GPU supports FlashAttention."""
         major, minor = torch.cuda.get_device_capability(device_id)
-        # Check if the GPU architecture is Ampere (SM 8.x) or newer (SM 9.0)
+        # Check if the GPU architecture is Ampere (SM 8.x), Hopper (SM 9.0),
+        # or Blackwell (SM 12.x, e.g. GB10/DGX Spark)
         is_sm8x = major == 8 and minor >= 0
         is_sm90 = major == 9 and minor == 0
+        is_sm12x = major == 12 and minor >= 0
         dev_name = torch.cuda.get_device_properties(device_id).gcnArchName.split(":")[0]
         is_compat_amd = dev_name in ("gfx90a", "gfx940", "gfx941", "gfx942")
-        return is_sm8x or is_sm90 or is_compat_amd
+        return is_sm8x or is_sm90 or is_sm12x or is_compat_amd
 
     @staticmethod
     def check_flash_attn_enabled(disable_flash_attn: bool) -> bool:
